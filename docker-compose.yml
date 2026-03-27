@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: tracker_db
+    environment:
+      POSTGRES_USER: tracker
+      POSTGRES_PASSWORD: tracker_pass
+      POSTGRES_DB: tracker
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    image: migrate/migrate:latest
+    container_name: tracker_migrate
+    volumes:
+      - ./migrations:/migrations
+    command: ["-path", "/migrations", "-database", "postgres://tracker:tracker_pass@postgres:5432/tracker?sslmode=disable", "up"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    build: .
+    container_name: tracker_app
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: tracker
+      DB_PASSWORD: tracker_pass
+      DB_NAME: tracker
+      JWT_SECRET: super-secret-jwt-key-change-in-production
+      JWT_ACCESS_EXPIRY: 15m
+      JWT_REFRESH_EXPIRY: 168h
+      SERVER_PORT: 8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
